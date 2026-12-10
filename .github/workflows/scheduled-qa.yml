@@ -1,0 +1,48 @@
+# Scheduled deep QA after launch: monthly by default, weekly for projects with client data or money.
+# Runs on John's Claude PLAN via CLAUDE_CODE_OAUTH_TOKEN. Never use ANTHROPIC_API_KEY here.
+# Opens a GitHub issue (which emails John) only if something fails. Silence means all clear.
+name: scheduled-qa
+on:
+  schedule:
+    - cron: "0 14 1 * *"   # monthly: "0 14 1 * *"  weekly: "0 14 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+  id-token: write
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip until launched
+        id: launched
+        run: |
+          if grep -q "^Status: launched" CLAUDE.md; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "Not launched yet; skipping."; fi
+      - name: Restore test
+        if: steps.launched.outputs.go == 'yes' && hashFiles('scripts/restore-test.*') != ''
+        continue-on-error: true
+        id: restore
+        run: python3 scripts/restore-test.py
+      - uses: anthropics/claude-code-action@v1
+        if: steps.launched.outputs.go == 'yes'
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          show_full_output: false
+          claude_args: >-
+            --model opus
+            --allowedTools "Read,Glob,Grep,Bash(gh issue create:*),Bash(gh issue list:*),Bash(npm audit:*),Bash(git log:*)"
+          prompt: |
+            REPO: ${{ github.repository }}
+            Restore test result: ${{ steps.restore.outcome }}
+
+            Run a QA check of this project in VERIFY mode using docs/qa-checklist.md and the
+            "How every change ships" section of CLAUDE.md. You cannot reach production data or
+            secrets; mark anything you can't check as "Not verified" with the reason.
+            Also check: outdated or unsafe packages, any code that turns an error into an empty
+            result, features with no watchdog check, and whether the restore test passed.
+
+            If everything passes, do nothing. If anything fails, open ONE issue titled
+            "Scheduled QA: <date>" in plain English: what's wrong, why it matters, what to do.
+            Never include data, keys or prompt contents in the issue.

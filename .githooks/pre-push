@@ -1,0 +1,14 @@
+#!/bin/sh
+# Runs before every push (enabled once per clone: git config core.hooksPath .githooks).
+# 1. Refuses pushes straight to main once main exists on GitHub. Changes go through a pull request.
+# 2. Runs scripts/check.sh (secret scan + the project's checks) and refuses the push if it fails.
+
+zero=0000000000000000000000000000000000000000
+while read -r local_ref local_sha remote_ref remote_sha; do
+  if [ "$remote_ref" = "refs/heads/main" ] && [ "$remote_sha" != "$zero" ]; then
+    echo "pre-push: pushing straight to main is not allowed. Push a branch and open a pull request."
+    exit 1
+  fi
+done
+
+exec ./scripts/check.sh

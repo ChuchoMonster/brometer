@@ -1,0 +1,10 @@
+# GitHub checks the project's packages weekly and opens a pull request when one is outdated or
+# unsafe. Those pull requests go through the normal checks and John's approval like any other change.
+version: 2
+updates:
+  # No package list of its own yet (the site is plain HTML; the laptop search borrows the library's Python).
+  # Add the stack here (npm, pip, ...) the day the project gets one.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "monthly"

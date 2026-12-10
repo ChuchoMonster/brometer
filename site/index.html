@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Brometer: a barometer for bros</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700..900&family=DM+Sans:wght@400;600;800&family=Source+Serif+4:ital,opsz,wght@1,8..60,400;1,8..60,600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --arena: #0D1638;
+    --deck: #16224F;
+    --deck-hi: #1E2D66;
+    --ink: #FFFFFF;
+    --muted: #A3AED0;
+    --yes: #2EE6A8;         /* mint = leans yes */
+    --no: #FF5D4D;          /* coral = leans no */
+    --split: #8E99B8;
+    --belt: #FFC531;        /* gold accent */
+    --rope: #33417A;
+    --display: "Fraunces", Georgia, serif;
+    --k: .72; --kb: .88;   /* size multipliers tuned for Fraunces (display) and DM Sans (text) */
+    --ui: "DM Sans", system-ui, sans-serif;
+    --words: "Source Serif 4", Georgia, serif;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--arena); color: var(--ink); font: 400 18px/1.45 var(--ui); overflow-x: hidden; }
+  a { color: inherit; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 3px solid var(--belt); outline-offset: 3px; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px 64px; }
+  .narrow { max-width: 760px; margin: 0 auto; }
+
+  /* score ticker */
+  .ticker { background: var(--belt); color: #0D1638; overflow: hidden; white-space: nowrap; font: 800 17px/1 var(--ui); }
+  .ticker .run { display: inline-block; padding: 10px 0; animation: tick 48s linear infinite; }
+  .ticker:hover .run { animation-play-state: paused; }
+  .ticker a { text-decoration: none; margin-right: 34px; }
+  .ticker b { font: 900 19px/1 var(--display); margin-left: 8px; padding: 2px 7px; background: #0D1638; color: #fff; border-radius: 3px; }
+  @keyframes tick { to { transform: translateX(-50%); } }
+
+  /* masthead */
+  .mast { display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap; padding: 22px 0 6px; }
+  .logo { font: 900 34px/0.9 var(--display); text-decoration: none; letter-spacing: 0.01em; }
+  .logo .d { color: var(--belt); }
+  .logo .tagline { display: block; font: 600 15px/1 var(--ui); color: var(--muted); letter-spacing: 0; margin-top: 7px; }
+  .nav { display: flex; gap: 6px; }
+  .nav a { font: 800 19px/1 var(--ui); text-decoration: none; padding: 8px 14px; border-radius: 999px; color: var(--muted); }
+  .nav a:hover { color: #fff; }
+  .nav a[aria-current="page"] { background: #fff; color: #0D1638; }
+  .legend { display: flex; gap: 16px; flex-wrap: wrap; font-weight: 600; font-size: 16px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px;
+                         background: var(--c); border: 2px solid var(--b, var(--c)); }
+
+  /* the verdict meter */
+  .gauge { --y: 50; --s: 0; width: var(--w, 220px); aspect-ratio: 2 / 1; margin: 0 auto; position: relative; overflow: hidden; text-align: center; }
+  .gauge::before { content: ""; position: absolute; inset: 0 0 -100% 0; border-radius: 50%;
+     background: conic-gradient(from 270deg, var(--yes) calc(var(--y) * 1.8deg), var(--split) 0 calc((var(--y) + var(--s)) * 1.8deg), var(--no) 0 180deg, transparent 0);
+     -webkit-mask: radial-gradient(closest-side, transparent 68%, #000 69%); mask: radial-gradient(closest-side, transparent 68%, #000 69%); }
+  .gauge .pct { position: absolute; left: 0; right: 0; bottom: -0.07em; font: 900 calc(var(--w, 220px) * .36)/0.85 var(--display); }
+  .gauge .pct small { font-size: .45em; }
+  .v-yes { color: var(--yes); } .v-no { color: var(--no); } .v-tie { color: var(--belt); }
+
+  /* hero: one featured question */
+  .hero { position: relative; margin-top: 14px; border-radius: 14px; overflow: hidden; isolation: isolate;
+          background:
+            radial-gradient(55% 90% at 0% 100%, rgba(46,230,168,.30), transparent 70%),
+            radial-gradient(55% 90% at 100% 0%, rgba(255,93,77,.34), transparent 70%),
+            linear-gradient(180deg, #131F52, #0A1130); }
+  .hero::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5;
+          background: conic-gradient(from 200deg at 50% -20%, transparent 0 20deg, rgba(255,255,255,.10) 26deg, transparent 32deg 48deg, rgba(255,255,255,.08) 54deg, transparent 60deg 78deg, rgba(255,255,255,.10) 84deg, transparent 90deg); }
+  .hero-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 24px; padding: 40px 40px 26px; }
+  .hero .bill { display: inline-block; font: 800 16px/1 var(--ui); color: #0D1638; background: var(--belt); padding: 5px 12px; border-radius: 3px; transform: rotate(-2deg); }
+  .hero h1 { font: 900 clamp(44px, 6vw, 80px)/0.93 var(--display); margin: 16px 0 20px; text-wrap: balance; }
+  .hero h1 a { text-decoration: none; }
+  .hero h1 a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+  .cta { display: inline-block; font: 800 19px/1 var(--ui); text-decoration: none; background: #fff; color: #0D1638; padding: 12px 22px; border-radius: 999px; }
+  .cta:hover { background: var(--belt); }
+  .hero .meter-side { text-align: center; }
+  .hero .gauge { --w: min(400px, 38vw); }
+  .hero .verdict { font: 800 28px/1.1 var(--ui); margin-top: 12px; }
+  .hero .camps { display: flex; justify-content: center; gap: 22px; margin-top: 16px; }
+  .camp { display: flex; align-items: center; }
+  .camp .face { width: 48px; height: 48px; border-width: 3px; margin-left: -11px; }
+  .camp .face:first-child { margin-left: 0; }
+  .hero-dots { display: flex; justify-content: center; gap: 8px; padding: 0 0 18px; }
+  .hero-dots button { width: 34px; height: 6px; border-radius: 3px; border: 0; background: rgba(255,255,255,.25); cursor: pointer; padding: 0; }
+  .hero-dots button[aria-current="true"] { background: var(--belt); }
+  .enter .gauge { animation: land .55s cubic-bezier(.2,1.4,.4,1) both; }
+  .enter h1 { animation: rise .5s ease-out both; }
+  @keyframes land { from { transform: scale(.8); opacity: 0; } to { transform: none; opacity: 1; } }
+  @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+
+  /* faces */
+  .face { display: block; width: 84px; height: 84px; border-radius: 50%; flex: none; border: 4px solid var(--c); background: var(--deck) center/cover; }
+
+  /* section heads + filters */
+  .sec-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px 24px; flex-wrap: wrap; margin: 44px 0 16px; }
+  .sec-head h2 { font: 900 clamp(40px, 6vw, 60px)/0.9 var(--display); margin: 0; }
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cats button { font: 600 16px var(--ui); border: 2px solid var(--rope); background: transparent; padding: 5px 14px; border-radius: 999px; cursor: pointer; }
+  .cats button:hover { border-color: #fff; }
+  .cats button[aria-pressed="true"] { background: #fff; border-color: #fff; color: #0D1638; }
+
+  /* question tiles: question, meter, verdict. Nothing else. */
+  .tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 18px; }
+  .tile a { display: flex; flex-direction: column; height: 100%; text-decoration: none; text-align: center; background: var(--deck); border-radius: 16px; padding: 26px 20px 24px;
+            border: 2px solid transparent; transition: transform .15s, border-color .15s, background .15s; }
+  .tile a:hover { transform: translateY(-4px); border-color: var(--belt); background: var(--deck-hi); }
+  .tile .q { font: 800 27px/1.1 var(--ui); margin: 0 0 22px; flex: 1; text-wrap: balance; }
+  .tile .verdict { font: 800 22px/1.1 var(--ui); margin-top: 14px; }
+  .tile .of { color: var(--muted); font-size: 15px; font-weight: 600; margin-top: 2px; }
+
+  /* topic view */
+  .back { display: inline-block; margin: 16px 0 4px; font: 800 18px/1 var(--ui); text-decoration: none; padding: 10px 18px; border-radius: 999px; border: 2px solid var(--rope); background: var(--deck); }
+  .back:hover { border-color: #fff; }
+  .topic-head { padding: 14px 0 26px; border-bottom: 4px solid var(--rope); }
+  .cat { color: var(--muted); font-weight: 600; }
+  .topic-head h2 { font: 900 clamp(40px, 8vw, 66px)/0.95 var(--display); margin: 6px 0 22px; }
+  .scoreline { display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; }
+  .scoreline .gauge { --w: 270px; margin: 0; }
+  .scoreline .say { padding-bottom: 4px; }
+  .scoreline .say strong { display: block; font: 800 30px/1.1 var(--ui); }
+  .scoreline .say { flex: 1; min-width: 150px; }
+  .breakdown { display: grid; grid-template-columns: auto minmax(90px, 1fr) auto; align-items: center; gap: 9px 12px; background: var(--deck); border-radius: 12px; padding: 14px 18px; min-width: 280px; font-weight: 600; font-size: 16px; }
+  .breakdown .lab { color: var(--muted); }
+  .breakdown .track { height: 12px; }
+  .breakdown i { display: block; height: 100%; min-width: 3px; border-radius: 6px; background: var(--c); }
+  .breakdown i.hollow { background: none; border: 2px dashed var(--c); }
+  .breakdown b { font: 900 22px/1 var(--display); text-align: right; }
+  h3 { font: 900 32px/1 var(--display); margin: 34px 0 14px; }
+
+  .pair { display: grid; grid-template-columns: 1fr 1fr; background: var(--deck); border: 3px solid var(--belt); border-radius: 10px; }
+  .pair.solo { grid-template-columns: 1fr; }
+  .side { padding: 22px 20px 20px; }
+  .side + .side { border-left: 3px solid var(--belt); }
+  .side .tag { font-weight: 800; font-size: 16px; color: var(--c); }
+  .side .who { display: flex; align-items: center; gap: 14px; margin: 10px 0 12px; text-decoration: none; }
+  .side .name { font: 800 23px/1.1 var(--ui); }
+  .who:hover .name, a.name:hover { text-decoration: underline; }
+  .headline { font-weight: 600; font-size: 18px; margin: 0 0 10px; }
+  .pair .face { width: 104px; height: 104px; animation: bob 2.6s ease-in-out infinite; }
+  .pair .side:nth-child(2) .face { animation-delay: -1.3s; }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-7px) rotate(2deg); } }
+
+  blockquote { margin: 0; font: italic 400 20px/1.5 var(--words); color: #E9EDFB; }
+  blockquote::before { content: "\201C"; } blockquote::after { content: "\201D"; }
+  .src { display: inline-block; margin-top: 10px; font-size: 16px; font-weight: 600; color: var(--muted); }
+  .src a { color: #fff; text-decoration-thickness: 1px; }
+
+  .cols { display: grid; gap: 18px; align-items: start; }
+  .cols.two { grid-template-columns: 1fr 1fr; } .cols.three { grid-template-columns: 1fr 1fr 1fr; }
+  .col h4 { margin: 0 0 12px; padding-bottom: 8px; border-bottom: 4px solid var(--c); font: 800 19px/1 var(--ui); color: var(--c); display: flex; justify-content: space-between; }
+  .col h4 span { color: var(--muted); }
+  .voice { background: var(--deck); border-radius: 14px; padding: 18px 18px 16px; margin-bottom: 14px; }
+  .voice .who { display: flex; align-items: center; gap: 12px; text-decoration: none; margin-bottom: 10px; }
+  .voice .face { width: 52px; height: 52px; border-width: 3px; }
+  .voice .name { font: 800 19px/1.1 var(--ui); }
+  .voice .headline { font-size: 17px; margin: 0 0 8px; }
+  .voice blockquote { font-size: 17px; }
+  .voice .src { font-size: 14px; }
+  .nobody { color: var(--muted); font-weight: 600; margin: 0; padding: 14px 18px; border: 2px dashed var(--rope); border-radius: 14px; }
+  @media (max-width: 760px) { .cols.two, .cols.three { grid-template-columns: 1fr; } }
+
+  .absent { display: flex; gap: 10px; flex-wrap: wrap; }
+  .absent a { text-decoration: none; text-align: center; width: 70px; font-size: 14px; line-height: 1.15; color: var(--muted); }
+  .absent .face { width: 54px; height: 54px; border: 2px solid var(--rope); filter: grayscale(1); opacity: .55; margin: 0 auto 4px; }
+  .landing .gauge, .landing .pair { animation: land .55s cubic-bezier(.2,1.4,.4,1) both; }
+  .landing .pair { animation-delay: .12s; }
+
+  /* experts */
+  .search { width: min(100%, 340px); background: var(--deck); border: 2px solid var(--rope); border-radius: 999px; padding: 10px 18px; font-size: 18px; font-weight: 600; }
+  .search::placeholder { color: var(--muted); }
+  .experts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; }
+  .expert a { display: block; text-align: center; text-decoration: none; background: var(--deck); border-radius: 16px; padding: 22px 14px 18px; border: 2px solid transparent; transition: transform .15s, border-color .15s; }
+  .expert a:hover { transform: translateY(-4px); border-color: var(--belt); }
+  .expert .face { width: 112px; height: 112px; margin: 0 auto 12px; --c: var(--rope); }
+  .expert .name { font: 800 23px/1.05 var(--ui); }
+  .expert .tally { margin-top: 8px; font-weight: 800; font-size: 16px; display: flex; justify-content: center; gap: 10px; }
+  .expert .of { color: var(--muted); font-size: 15px; font-weight: 600; }
+  .empty { color: var(--muted); font-weight: 600; padding: 20px 0; }
+
+  .picks-scroll { overflow-x: auto; border-radius: 12px; background: var(--deck); }
+  table.picks { border-collapse: collapse; width: 100%; min-width: 860px; }
+  .picks th, .picks td { padding: 8px 5px; text-align: center; }
+  .picks thead th { vertical-align: bottom; font: 600 13px/1.1 var(--ui); color: var(--muted); padding-top: 16px; }
+  .picks thead a { text-decoration: none; }
+  .picks thead .face { margin: 0 auto 5px; width: 48px; height: 48px; border-width: 3px; --c: var(--rope); }
+  .picks tbody tr { border-top: 2px solid var(--arena); }
+  .picks tbody tr:hover { background: var(--deck-hi); }
+  .picks th.q { text-align: left; font: 800 19px/1.15 var(--ui); padding: 12px 10px 12px 18px; min-width: 230px; }
+  .picks th.q a { text-decoration: none; } .picks th.q a:hover { text-decoration: underline; }
+  .pick { display: inline-grid; place-items: center; min-width: 40px; height: 40px; padding: 0 6px; border-radius: 9px; font: 900 15px/1 var(--display); letter-spacing: .02em; color: #0D1638; }
+  .pick.yes { background: var(--yes); } .pick.no { background: var(--no); } .pick.split { background: var(--split); }
+  .pick.none { border: 2px dashed var(--rope); background: none; }
+  .picks td.tot { font: 900 28px/1 var(--display); white-space: nowrap; padding-right: 18px; }
+
+  /* one expert */
+  .profile { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; padding: 18px 0 26px; border-bottom: 4px solid var(--rope); }
+  .profile .face { width: 150px; height: 150px; --c: var(--belt); border-width: 5px; }
+  .profile h2 { font: 900 clamp(44px, 8vw, 72px)/0.92 var(--display); margin: 0 0 8px; }
+  .profile .tally { display: flex; gap: 14px; flex-wrap: wrap; font-weight: 800; font-size: 19px; }
+  .profile-main { flex: 1; min-width: 260px; }
+  .pbar { display: flex; gap: 4px; height: 14px; margin-top: 14px; max-width: 460px; }
+  .pbar i { border-radius: 7px; background: var(--c); min-width: 8px; }
+  .pbar i.hollow { background: none; border: 2px dashed var(--c); }
+  .profile { border-bottom: 0; padding-bottom: 8px; }
+
+  /* the archive drawer (laptop demo): a file drawer you search, with real quotes pulled out as index cards */
+  .drawer { margin-top: 22px; }
+  .front { background: linear-gradient(180deg, #24336F, #1A275A); border: 3px solid #3A4A8C; border-radius: 14px; padding: 20px 24px 24px;
+           box-shadow: inset 0 2px 0 rgba(255,255,255,.08), 0 10px 26px rgba(0,0,0,.35); }
+  .plate { display: inline-flex; align-items: baseline; gap: 14px; flex-wrap: wrap; background: #F7F2E6; color: #1A2233; border-radius: 6px; padding: 9px 16px; margin-bottom: 16px;
+           box-shadow: 0 0 0 3px #B9A66A; }
+  .plate h3 { margin: 0; }
+  .plate .count { font-size: 15px; font-weight: 600; color: #5B5646; }
+  .found { font-size: 19px; font-weight: 600; margin: 22px 4px 0; max-width: 46em; }
+  .pulled { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: start; margin-top: 22px; padding: 0 6px; }
+  .card { background: #F7F2E6; color: #1A2233; border-radius: 4px 10px 10px 10px; padding: 18px 18px 14px; position: relative; margin-top: 26px;
+          transform: rotate(var(--r)); box-shadow: 0 10px 24px rgba(0,0,0,.4); border-top: 3px solid #E0624F;
+          animation: pull .5s var(--d) cubic-bezier(.2,.9,.3,1.15) both; }
+  @keyframes pull { from { transform: translateY(-70px) rotate(0deg); opacity: 0; } }
+  .card .tab { position: absolute; left: 0; bottom: 100%; max-width: 88%; background: var(--belt); color: #1A2233; font: 800 14px/1.2 var(--ui); padding: 6px 12px 5px; border-radius: 7px 7px 0 0;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card blockquote { color: #1A2233; font-size: 18px; line-height: 1.5; }
+  .card .from { margin-top: 12px; padding-top: 10px; border-top: 1px solid #CFC7B0; font-size: 14px; font-weight: 600; color: #5B5646; }
+  .card .from a { color: #1A2233; }
+
+  .stand-head { margin: 40px 0 16px; align-items: center; }
+  .stand-head h3 { margin: 0; }
+  .cats .n { opacity: .6; margin-left: 3px; }
+  .stances { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; align-items: start; }
+  .stance { background: var(--deck); border-radius: 14px; border-left: 6px solid var(--c); overflow: hidden; }
+  .stance[open] { background: var(--deck-hi); }
+  .stance summary { list-style: none; cursor: pointer; padding: 20px 22px 20px; display: grid; grid-template-columns: 1fr auto; gap: 10px 14px; align-items: center; }
+  .stance summary::-webkit-details-marker { display: none; }
+  .stance .cat { font-size: 14px; }
+  .stance .pick { height: 30px; min-width: 46px; font-size: 14px; }
+  .stance .q { grid-column: 1 / -1; font: 800 21px/1.2 var(--ui); }
+  .stance .headline { grid-column: 1 / -1; font-size: 16px; font-weight: 600; color: #C9D2EE; margin: 0; }
+  .stance .headline::after { content: "\00a0\00a0\203A"; font-size: 1.25em; line-height: 0; color: var(--c); }
+  .stance[open] .headline::after { content: "\00a0\00a0\2212"; }
+  .stance summary:hover .headline { text-decoration: underline; text-underline-offset: 3px; }
+  .stance .more { padding: 0 22px 22px; }
+  .stance blockquote { font-size: 17px; }
+  .quiet { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quiet a { text-decoration: none; font-size: 15px; font-weight: 600; color: var(--muted); border: 2px dashed var(--rope); border-radius: 999px; padding: 6px 14px; }
+  .quiet a:hover { color: #fff; border-color: #fff; }
+
+  /* type sizes, scaled by --k (display) and --kb (text) */
+  body { font-size: calc(18px * var(--kb, 1)); }
+  .logo { font-size: calc(34px * var(--k, 1)); }
+  .hero h1 { font-size: calc(clamp(44px, 6vw, 80px) * var(--k, 1)); }
+  .sec-head h2 { font-size: calc(clamp(40px, 6vw, 60px) * var(--k, 1)); }
+  .topic-head h2 { font-size: calc(clamp(40px, 8vw, 66px) * var(--k, 1)); }
+  .profile h2 { font-size: calc(clamp(44px, 8vw, 72px) * var(--k, 1)); }
+  h3 { font-size: calc(32px * var(--k, 1)); }
+  .gauge .pct { font-size: calc(var(--w, 220px) * .36 * var(--kg, var(--k, 1))); }
+  .tile .q { font-size: calc(27px * var(--kb, 1)); }
+  .tile .verdict { font-size: calc(22px * var(--kb, 1)); }
+  .hero .verdict { font-size: calc(28px * var(--kb, 1)); }
+  .nav a, .cta, .back { font-size: calc(19px * var(--kb, 1)); }
+
+  /* ask box (laptop demo) */
+  .ask-form { display: flex; gap: 10px; }
+  .ask-form input { flex: 1; min-width: 0; background: var(--arena); border: 2px solid var(--rope); border-radius: 999px; padding: 13px 20px; font-size: 18px; font-weight: 600; }
+  .ask-form input::placeholder { color: var(--muted); font-weight: 400; }
+  .ask-form button { background: var(--belt); color: #0D1638; border: 0; border-radius: 999px; padding: 0 26px; font-weight: 800; font-size: 18px; cursor: pointer; }
+  .ask-form button:disabled { opacity: .5; cursor: wait; }
+  .ask-wait { color: var(--muted); font-weight: 600; margin: 18px 0 0; }
+  .ask-note { margin: 20px 4px 0; font-size: 14px; color: var(--muted); }
+
+  @media (max-width: 760px) { .pulled { grid-template-columns: 1fr; } }
+
+  footer { margin-top: 48px; font-size: 15px; color: var(--muted); max-width: 40em; }
+  .status { padding: 40px 0; font-weight: 600; }
+
+  @media (max-width: 760px) {
+    .hero-grid { grid-template-columns: 1fr; padding: 26px 18px 20px; text-align: center; }
+    .hero .gauge { --w: min(340px, 78vw); }
+    .pair { grid-template-columns: 1fr; }
+    .side + .side { border-left: 0; border-top: 3px solid var(--belt); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+    .ticker { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="app"><div class="wrap"><p class="status">Loading the verdicts…</p></div></div>
+
+<script>
+const SUPABASE_URL = "https://fjcxxioiqjydjaxhksec.supabase.co";
+const SUPABASE_KEY = "sb_publishable_RGysBvK_gBXhID4AsfcZcg_ek-waKJQ"; // publishable: read-only by design, meant to be in the page. gitleaks:allow
+
+const LEAN = {
+  yes:   { word: "Leans yes", says: "Says yes", pick: "YES", c: "var(--yes)" },
+  no:    { word: "Leans no",  says: "Says no",  pick: "NO",  c: "var(--no)" },
+  split: { word: "On the fence", says: "On the fence", pick: "~", c: "var(--split)" },
+};
+const ORDER = { yes: 0, split: 1, no: 2 };
+const app = document.getElementById("app");
+let DATA = null, CAT = "All", HERO = 0, heroTimer = null;
+
+async function get(path) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: { apikey: SUPABASE_KEY } });
+  if (!r.ok) throw new Error(`${r.status} on ${path.split("?")[0]}`);
+  return r.json();
+}
+async function load() {
+  const [topics, stances, people] = await Promise.all([
+    get("topic_scores?select=*&order=sort"), get("stances?select=*"), get("people?select=*")]);
+  return { topics, stances, people, names: Object.fromEntries(people.map(p => [p.slug, p.name])) };
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const face = (slug, c, title) => `<span class="face" style="${c ? `--c:${c};` : ""}background-image:url('faces/${slug}.jpg?v=2')" role="img" aria-label="${esc(title || "")}" ${title ? `title="${esc(title)}"` : ""}></span>`;
+const rowsFor = key => DATA.stances.filter(s => s.topic === key);
+const pick = (rows, lean) => rows.filter(s => s.lean === lean).sort((a, b) => (b.strength === "strong") - (a.strength === "strong"))[0];
+const pctYes = t => Math.round(100 * t.lean_yes / Math.max(1, t.weighed_in));
+
+function verdict(t) {
+  const { lean_yes: y, lean_no: n, weighed_in: w } = t;
+  if (y === w) return ["Unanimous yes", "yes"];
+  if (n === w) return ["Unanimous no", "no"];
+  if (y === n) return ["Split decision", "tie"];
+  return y > n ? ["Majority says yes", "yes"] : ["Majority says no", "no"];
+}
+function gauge(t) {
+  const w = Math.max(1, t.weighed_in), p = pctYes(t);
+  return `<div class="gauge" style="--y:${100 * t.lean_yes / w};--s:${100 * t.split / w}" role="img" aria-label="${p} percent say yes">
+    <div class="pct">${p}<small>%</small></div></div>`;
+}
+function breakdown(t) {
+  const total = DATA.people.length, quiet = total - t.weighed_in;
+  const row = (label, n, c, cls = "") => `<span class="lab">${label}</span><span class="track"><i class="${cls}" style="--c:${c};width:${100 * n / total}%"></i></span><b>${n}</b>`;
+  return `<div class="breakdown" role="img" aria-label="${t.lean_yes} yes, ${t.lean_no} no, ${t.split} on the fence, ${quiet} not weighed in">
+    ${row("Yes", t.lean_yes, "var(--yes)")}${row("No", t.lean_no, "var(--no)")}
+    ${t.split ? row("On the fence", t.split, "var(--split)") : ""}${row("Not weighed in", quiet, "var(--rope)", "hollow")}</div>`;
+}
+const counts = t => `${t.lean_yes} say yes, ${t.lean_no} say no${t.split ? `, ${t.split} on the fence` : ""}`;
+
+function chrome(current, body) {
+  return `
+    <div class="wrap">
+      <header class="mast">
+        <a class="logo" href="#">Bro<span class="d">meter</span><span class="tagline">A barometer for bros</span></a>
+        <nav class="nav" aria-label="Sections">
+          <a href="#" ${current === "questions" ? 'aria-current="page"' : ""}>Questions</a>
+          <a href="#experts" ${current === "experts" ? 'aria-current="page"' : ""}>Experts</a>
+        </nav>
+      </header>
+      ${body}
+      ${footer()}
+    </div>`;
+}
+const legend = () => `<div class="legend">
+  <span style="--c:var(--yes)">Leans yes</span><span style="--c:var(--no)">Leans no</span>
+  <span style="--c:var(--split)">On the fence</span><span style="--c:transparent;--b:var(--rope)">Hasn't weighed in</span></div>`;
+
+/* ---------- home ---------- */
+function heroBouts() { // the closest calls with the most voices
+  return DATA.topics.filter(t => t.lean_yes && t.lean_no)
+    .sort((a, b) => (b.weighed_in - Math.abs(b.lean_yes - b.lean_no) * 2) - (a.weighed_in - Math.abs(a.lean_yes - a.lean_no) * 2)).slice(0, 5);
+}
+function heroHTML(t) {
+  const rows = rowsFor(t.key), [v, cls] = verdict(t);
+  const camp = l => { const r = rows.filter(s => s.lean === l); return r.length ? `<div class="camp">${r.map(s => face(s.person, LEAN[l].c, DATA.names[s.person])).join("")}</div>` : ""; };
+  return `<div class="hero-grid enter">
+      <div>
+        <span class="bill">${esc(t.category)}</span>
+        <h1><a href="#${t.key}">${esc(t.question)}</a></h1>
+      </div>
+      <div class="meter-side">
+        ${gauge(t)}
+        <div class="verdict v-${cls}">${v}</div>
+        <div class="camps">${camp("yes")}${camp("split")}${camp("no")}</div>
+      </div>
+    </div>`;
+}
+function showHero(i, bouts) {
+  HERO = (i + bouts.length) % bouts.length;
+  const el = document.getElementById("hero-stage");
+  if (!el) return;
+  el.innerHTML = heroHTML(bouts[HERO]);
+  document.querySelectorAll(".hero-dots button").forEach((b, j) => b.setAttribute("aria-current", j === HERO));
+}
+function tilesHTML() {
+  return DATA.topics.filter(t => CAT === "All" || t.category === CAT).map(t => { const [v, cls] = verdict(t); return `
+          <li class="tile"><a href="#${t.key}">
+            <div class="q">${esc(t.question)}</div>
+            ${gauge(t)}
+            <div class="verdict v-${cls}">${v}</div>
+          </a></li>`; }).join("");
+}
+function renderHome() {
+  clearInterval(heroTimer);
+  const cats = ["All", ...new Set(DATA.topics.map(t => t.category))];
+  const bouts = heroBouts();
+  app.innerHTML = chrome("questions", `
+      <section class="hero" aria-label="Featured question">
+        <div id="hero-stage"></div>
+        <div class="hero-dots">${bouts.map((b, i) => `<button aria-label="Show: ${esc(b.question)}" data-i="${i}"></button>`).join("")}</div>
+      </section>
+      <div class="sec-head">
+        <nav class="cats" aria-label="Filter by topic">
+          ${cats.map(c => `<button aria-pressed="${c === CAT}" data-cat="${esc(c)}">${esc(c)}</button>`).join("")}
+        </nav>
+      </div>
+      <ul class="tiles">${tilesHTML()}</ul>`);
+  app.querySelectorAll(".cats button").forEach(b => b.onclick = () => {
+    CAT = b.dataset.cat;
+    app.querySelectorAll(".cats button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    app.querySelector(".tiles").innerHTML = tilesHTML();   // the featured question up top is left alone
+  });
+  app.querySelectorAll(".hero-dots button").forEach(b => b.onclick = () => { clearInterval(heroTimer); showHero(+b.dataset.i, bouts); });
+  showHero(HERO, bouts);
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const hero = app.querySelector(".hero");
+    let paused = false;
+    hero.onmouseenter = hero.onfocusin = () => paused = true;
+    hero.onmouseleave = hero.onfocusout = () => paused = false;
+    heroTimer = setInterval(() => { if (!paused && !document.hidden) showHero(HERO + 1, bouts); }, 7000);
+  }
+}
+
+/* ---------- one question ---------- */
+function src(s) {
+  const t = esc(s.source_title || "Source");
+  const yr = s.source_date ? ` (${esc(s.source_date.slice(0, 4))})` : "";
+  return `<span class="src">${s.source_url ? `<a href="${esc(s.source_url)}" target="_blank" rel="noopener">${t}</a>` : t}${yr}</span>`;
+}
+function side(s, label) {
+  const L = LEAN[s.lean];
+  return `<div class="side" style="--c:${L.c}">
+    <div class="tag">${label}</div>
+    <a class="who" href="#expert/${s.person}">${face(s.person, L.c)}<div class="name">${esc(DATA.names[s.person])}</div></a>
+    <p class="headline">${esc(s.headline)}</p>
+    <blockquote>${esc(s.quote)}</blockquote>
+    ${src(s)}
+  </div>`;
+}
+function renderTopic(t) {
+  const rows = rowsFor(t.key), [v, cls] = verdict(t);
+  const yes = pick(rows, "yes"), no = pick(rows, "no"), featured = [yes, no].filter(Boolean);
+  const rest = rows.filter(s => !featured.includes(s));
+  const said = new Set(rows.map(s => s.person));
+  const absent = DATA.people.filter(p => !said.has(p.slug));
+  const col = lean => { const L = LEAN[lean], list = rest.filter(s => s.lean === lean); return `
+      <div class="col" style="--c:${L.c}">
+        <h4>${L.says} <span>${list.length}</span></h4>
+        ${list.length ? list.map(s => `
+        <article class="voice">
+          <a class="who" href="#expert/${s.person}">${face(s.person, L.c)}<span class="name">${esc(DATA.names[s.person])}</span></a>
+          <p class="headline">${esc(s.headline)}</p>
+          <blockquote>${esc(s.quote)}</blockquote>
+          ${src(s)}
+        </article>`).join("") : `<p class="nobody">Nobody else</p>`}
+      </div>`; };
+  const fence = rest.some(s => s.lean === "split");
+  app.innerHTML = chrome("questions", `<a class="back" href="#">← All questions</a>
+    <section class="topic-head landing">
+      <div class="cat">${esc(t.category)}</div>
+      <h2>${esc(t.question)}</h2>
+      <div class="scoreline">
+        ${gauge(t)}
+        <div class="say"><strong class="v-${cls}">${v}</strong></div>
+        ${breakdown(t)}
+      </div>
+      <h3>${featured.length === 2 ? "The strongest case each way" : "The strongest case"}</h3>
+      <div class="pair ${featured.length === 1 ? "solo" : ""}">
+        ${yes ? side(yes, "Says yes") : ""}${no ? side(no, "Says no") : ""}
+      </div>
+    </section>
+    ${rest.length ? `<h3>Everyone else</h3>
+    <div class="cols ${fence ? "three" : "two"}">${col("yes")}${fence ? col("split") : ""}${col("no")}</div>` : ""}
+    ${absent.length ? `<h3>Hasn't weighed in</h3>
+    <div class="absent">${absent.map(p => `<a href="#expert/${p.slug}">${face(p.slug, "var(--rope)")}${esc(p.name)}</a>`).join("")}</div>` : ""}`);
+  scrollTo(0, 0);
+}
+
+/* ---------- experts ---------- */
+function tally(slug) {
+  const r = DATA.stances.filter(s => s.person === slug);
+  return { r, yes: r.filter(s => s.lean === "yes").length, no: r.filter(s => s.lean === "no").length, split: r.filter(s => s.lean === "split").length };
+}
+const tallyHTML = c => `<span class="v-yes">${c.yes} yes</span><span class="v-no">${c.no} no</span>${c.split ? `<span style="color:var(--split)">${c.split} on the fence</span>` : ""}`;
+
+function expertCards(q) {
+  const list = DATA.people.filter(p => p.name.toLowerCase().includes(q.trim().toLowerCase()));
+  if (!list.length) return `<p class="empty">No expert matches “${esc(q)}”. Try a last name.</p>`;
+  return `<ul class="experts">${list.map(p => { const c = tally(p.slug); return `
+    <li class="expert"><a href="#expert/${p.slug}">
+      ${face(p.slug)}
+      <div class="name">${esc(p.name)}</div>
+      <div class="tally">${tallyHTML(c)}</div>
+      <div class="of">Weighed in on ${c.r.length} of ${DATA.topics.length}</div>
+    </a></li>`; }).join("")}</ul>`;
+}
+function renderExperts() {
+  app.innerHTML = chrome("experts", `
+    <div class="sec-head">
+      <h2>The experts</h2>
+      <input class="search" type="search" placeholder="Search by name" aria-label="Search experts by name">
+    </div>
+    <div id="expert-list">${expertCards("")}</div>
+    <div class="sec-head"><h2>Every call</h2>${legend()}</div>
+    <div class="picks-scroll"><table class="picks">
+      <thead><tr><th></th>${DATA.people.map(p => `<th><a href="#expert/${p.slug}">${face(p.slug, null, p.name)}${esc(p.name.split(" ").pop())}</a></th>`).join("")}<th></th></tr></thead>
+      <tbody>${DATA.topics.map(t => `<tr><th class="q" scope="row"><a href="#${t.key}">${esc(t.question)}</a></th>
+        ${DATA.people.map(p => { const s = rowsFor(t.key).find(x => x.person === p.slug);
+          return `<td>${s ? `<span class="pick ${s.lean}" title="${esc(DATA.names[p.slug] + ": " + s.headline)}">${LEAN[s.lean].pick}</span>` : `<span class="pick none"></span>`}</td>`; }).join("")}
+        <td class="tot v-${verdict(t)[1]}">${pctYes(t)}%</td></tr>`).join("")}
+      </tbody></table></div>`);
+  const input = app.querySelector(".search");
+  input.oninput = () => document.getElementById("expert-list").innerHTML = expertCards(input.value);
+  scrollTo(0, 0);
+}
+function renderExpert(p) {
+  const c = tally(p.slug), first = esc(p.name.split(" ")[0]), total = DATA.topics.length;
+  const called = c.r.map(s => ({ s, t: DATA.topics.find(t => t.key === s.topic) })).filter(x => x.t).sort((a, b) => a.t.sort - b.t.sort);
+  const quiet = DATA.topics.filter(t => !c.r.some(s => s.topic === t.key));
+  const seg = (n, col, cls = "") => n ? `<i class="${cls}" style="--c:${col};flex:${n}"></i>` : "";
+  const filters = [["all", "All", called.length], ["yes", "Yes", c.yes], ["no", "No", c.no], ["split", "On the fence", c.split]].filter(f => f[2]);
+  app.innerHTML = chrome("experts", `<a class="back" href="#experts">← All experts</a>
+    <section class="profile">
+      ${face(p.slug)}
+      <div class="profile-main"><h2>${esc(p.name)}</h2>
+        <div class="tally">${tallyHTML(c)}<span style="color:var(--muted)">on ${c.r.length} of ${total} questions</span></div>
+        <div class="pbar" role="img" aria-label="${c.yes} yes, ${c.no} no, ${c.split} on the fence, ${quiet.length} not weighed in">
+          ${seg(c.yes, "var(--yes)")}${seg(c.split, "var(--split)")}${seg(c.no, "var(--no)")}${seg(quiet.length, "var(--rope)", "hollow")}</div>
+      </div>
+    </section>
+    <section class="drawer" id="ask" hidden>
+      <div class="front">
+        <div class="plate"><h3>${first}'s archive</h3><span class="count"></span></div>
+        <form class="ask-form">
+          <input type="text" name="q" maxlength="400" autocomplete="off" placeholder="What has ${first} said about…" aria-label="Search what ${esc(p.name)} has said">
+          <button type="submit">Search</button>
+        </form>
+      </div>
+      <div class="ask-out" aria-live="polite"></div>
+    </section>
+    <div class="sec-head stand-head">
+      <h3>Where ${first} stands</h3>
+      <nav class="cats" aria-label="Filter by answer">${filters.map(([k, label, n], i) => `<button aria-pressed="${i === 0}" data-lean="${k}">${label} <span class="n">${n}</span></button>`).join("")}</nav>
+    </div>
+    <div class="stances">${called.map(({ s, t }) => `
+      <details class="stance" data-lean="${s.lean}" style="--c:${LEAN[s.lean].c}">
+        <summary>
+          <span class="cat">${esc(t.category)}</span>
+          <span class="pick ${s.lean}">${LEAN[s.lean].pick}</span>
+          <span class="q">${esc(t.question)}</span>
+          <span class="headline">${esc(s.headline)}</span>
+        </summary>
+        <div class="more">
+          <blockquote>${esc(s.quote)}</blockquote>
+          ${src(s)}
+        </div>
+      </details>`).join("")}</div>
+    ${quiet.length ? `<h3>Hasn't weighed in on</h3>
+    <div class="quiet">${quiet.map(t => `<a href="#${t.key}">${esc(t.question)}</a>`).join("")}</div>` : ""}`);
+  app.querySelectorAll(".stand-head button").forEach(b => b.onclick = () => {
+    app.querySelectorAll(".stand-head button").forEach(x => x.setAttribute("aria-pressed", x === b));
+    app.querySelectorAll(".stance").forEach(d => d.hidden = b.dataset.lean !== "all" && d.dataset.lean !== b.dataset.lean);
+  });
+  scrollTo(0, 0);
+  wireAsk(p);
+}
+
+/* laptop-only demo: the ask box appears only when the local Brometer server is running */
+let ASK = null;
+async function wireAsk(p) {
+  if (ASK === null) ASK = await fetch("/ask").then(r => r.ok && r.headers.get("content-type").includes("json") ? r.json() : false).catch(() => false);
+  const box = document.getElementById("ask");
+  if (!ASK || !box) return;
+  box.hidden = false;
+  const first = p.name.split(" ")[0], n = (ASK.counts || {})[p.slug];
+  if (n) box.querySelector(".count").textContent = `${n.toLocaleString()} quotes from ${first}'s podcasts and writing`;
+  const form = box.querySelector("form"), input = form.q, out = box.querySelector(".ask-out"), btn = form.querySelector("button");
+  const tilt = [-1.4, 0.9, -0.6];
+  async function run(q) {
+    q = q.trim(); if (q.length < 3) { input.focus(); return; }
+    input.value = q; btn.disabled = true;
+    out.innerHTML = `<p class="ask-wait">Searching ${n ? n.toLocaleString() + " quotes" : "the archive"}…</p>`;
+    try {
+      const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ person: p.slug, question: q }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      if (location.hash !== "#expert/" + p.slug) return;
+      out.innerHTML = `<p class="found">${esc(d.intro)}</p>
+        ${d.cards.length ? `<div class="pulled">${d.cards.map((x, i) => `
+          <article class="card" style="--r:${tilt[i % 3]}deg;--d:${i * 110}ms">
+            <div class="tab">${esc(x.idea)}</div>
+            <blockquote>${esc(x.quote)}</blockquote>
+            <div class="from">${x.quoting ? esc(first + " q" + x.quoting.slice(1) + ". ") : ""}${x.source ? (x.source.url ? `<a href="${esc(x.source.url)}" target="_blank" rel="noopener">${esc(x.source.title)}</a>` : esc(x.source.title)) : ""}</div>
+          </article>`).join("")}</div>` : ""}`;
+    } catch (e) {
+      out.innerHTML = `<p class="ask-wait">${esc(e.message || "Couldn't search just now. Try again in a moment.")}</p>`;
+    } finally { btn.disabled = false; }
+  }
+  form.onsubmit = e => { e.preventDefault(); run(input.value); };
+  const preset = new URLSearchParams(location.search).get("ask");  // lets a link open with a search already run
+  if (preset) run(preset);
+}
+
+function footer() {
+  return `<footer>Quotes are their exact words, checked against the episode or essay. The short headlines are our summary of each position.
+  Percentages count only the people who have weighed in. Not medical, financial or relationship advice, and not affiliated with or endorsed by anyone shown.</footer>`;
+}
+
+function route() {
+  clearInterval(heroTimer);
+  const h = location.hash.slice(1);
+  if (!h) return renderHome();
+  if (h === "experts") return renderExperts();
+  if (h.startsWith("expert/")) { const p = DATA.people.find(x => x.slug === h.slice(7)); return p ? renderExpert(p) : renderExperts(); }
+  const t = DATA.topics.find(x => x.key === h);
+  t ? renderTopic(t) : renderHome();
+}
+
+load().then(d => { DATA = d; route(); window.addEventListener("hashchange", route); })
+      .catch(e => { app.innerHTML = `<div class="wrap"><p class="status">Couldn't load the verdicts (${esc(e.message)}). Check the connection and reload the page.</p></div>`; });
+</script>
+</body>
+</html>

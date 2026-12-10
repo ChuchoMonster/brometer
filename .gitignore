@@ -1,0 +1,55 @@
+# Secrets: never committed
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+*.mobileprovision
+.dev.vars
+.dev.vars.*
+
+# Data files stay off GitHub by default (John, 2026-11-10)
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.parquet
+*.sqlite
+*.sqlite3
+*.db
+*.sql
+*.dump
+*.jsonl
+*.pdf
+exports/
+dumps/
+backups/
+data/
+# Small FAKE test files Claude made itself are the only exception:
+!fixtures/**
+!test-data/**
+# Brometer exception: the database's own definition and load files. Everything in them is already
+# shown on the site (people, questions, positions, short quotes). Transcripts and the advice
+# library never live in this project.
+!supabase/*.sql
+
+# Installed packages and build output
+node_modules/
+.venv/
+venv/
+__pycache__/
+dist/
+build/
+.next/
+.vercel/
+.wrangler/
+coverage/
+
+# OS and editor junk
+.DS_Store
+*.log
+.idea/
+.vscode/*
+!.vscode/extensions.json
