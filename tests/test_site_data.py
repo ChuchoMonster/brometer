@@ -105,7 +105,9 @@ class Quotes(unittest.TestCase):
                          "url": "https://a.example/feed.mp3"}
 
     def rows(self, *moves, links=None, originals=None, people=("a-b", "x-y")):
-        return self.lq.rows_from(list(moves), set(people), links or {}, [self.original] if originals is None else originals)
+        names = {"a-b": "A B", "x-y": "X Y"}
+        return self.lq.rows_from(list(moves), {k: names[k] for k in people}, links or {},
+                                 [self.original] if originals is None else originals)
 
     def test_a_quote_is_pinned_to_the_person_and_episode_that_actually_said_it(self):
         [r] = self.rows(self.move, links={"a2": "https://a.example/episode-2"})
@@ -116,7 +118,7 @@ class Quotes(unittest.TestCase):
 
     def test_the_speaker_comes_from_the_original_not_the_merged_list(self):
         theirs = {**self.original, "person": "x-y", "item": "x1", "title": "Other show", "url": "https://x.example/1"}
-        [r] = self.rows(self.move, originals=[theirs])     # "a-b" is listed first, but the words are x-y's
+        [r] = self.rows({**self.move, "credited_to": "X Y"}, originals=[theirs])     # "a-b" is listed first, but the words are x-y's
         self.assertEqual((r["person"], r["source_title"]), ("x-y", "Other show"))
 
     def test_a_quote_that_cant_be_pinned_down_is_left_out(self):
@@ -133,6 +135,11 @@ class Quotes(unittest.TestCase):
         self.assertEqual(self.rows({**self.move, "speaker_confidence": "low"}), [])
         blank = {**self.move, "excerpt": "  "}
         self.assertEqual(self.rows(blank, originals=[{**self.original, "excerpt": "  "}]), [])
+
+    def test_a_guest_or_cohost_talking_is_left_out(self):
+        for credit in ("Julie Piatt", "A B's wife, relayed by A B", "A B (relaying his dad)", ""):
+            self.assertEqual(self.rows({**self.move, "credited_to": credit}), [], credit)
+        self.assertEqual(len(self.rows({**self.move, "credited_to": "a b"})), 1)
 
     def test_quoting_someone_else_is_kept(self):
         [r] = self.rows({**self.move, "credited_to": "quoting Seneca"})

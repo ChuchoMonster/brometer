@@ -25,6 +25,10 @@ def rows_from(moves, people, links, originals):
     A merged idea can pool several people and episodes, and its excerpt is the wording of just one of them. So the
     speaker and the source are looked up from the original, un-merged record with that exact wording (originals),
     never guessed from the merged lists. A quote whose original can't be pinned to one person and one source is left out.
+
+    people maps each short id to the person's name. An episode's owner isn't always the one talking, so a quote is
+    kept only when it is credited to that person by name, or marked as them "quoting ..." someone (shown as such).
+    Anything else (a co-host, a guest, "relaying his dad") is left out.
     """
     where = {}
     for o in originals:
@@ -41,6 +45,8 @@ def rows_from(moves, people, links, originals):
         if url and (RAW_AUDIO.search(url) or re.search(r"/podcast/?$", url)):
             url = None      # raw audio file or show homepage: show the title without a link
         quoting = (m.get("credited_to") or "").strip()
+        if quoting.lower() != people[person].lower() and not quoting.lower().startswith("quoting"):
+            continue
         out.append({"id": i, "person": person, "idea": m["name"], "quote": m["excerpt"],
                     "about": " ".join([m.get("summary") or ""] + list(m.get("situations") or [])),
                     "quoting": quoting if quoting.lower().startswith("quoting") else None,
@@ -76,12 +82,12 @@ def main():
     if not (corpus / "merged" / "moves_merged.jsonl").exists():
         sys.exit(f"Can't find the coach-corpus library at {corpus}. Set BROMETER_CORPUS to its folder.")
     moves = [json.loads(l) for l in open(corpus / "merged" / "moves_merged.jsonl")]
-    people = {p["slug"] for p in json.loads((corpus / "people.json").read_text())}
+    people = {p["slug"]: p["name"] for p in json.loads((corpus / "people.json").read_text())}
     lf = corpus / "lists" / "_work" / "episode_links.json"
     links = {k: v for k, v in json.loads(lf.read_text()).items() if v} if lf.exists() else {}
     originals = json.loads((corpus / "merged" / "all_moves.json").read_text())
     rows = rows_from(moves, people, links, originals)
-    print(f"{len(moves) - len(rows)} of {len(moves)} left out (shaky speaker, or the exact speaker and source couldn't be pinned down)")
+    print(f"{len(moves) - len(rows)} of {len(moves)} left out (shaky speaker, someone else talking, or the exact speaker and source couldn't be pinned down)")
     per = {}
     for r in rows:
         per[r["person"]] = per.get(r["person"], 0) + 1
