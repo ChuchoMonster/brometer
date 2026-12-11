@@ -18,6 +18,7 @@ works only here, because it reads the private library in `../coach-corpus`.
 - `supabase/mksql.py`: writes that file from the positions recorded in the library.
 - `docs/data-model.md`: what the database holds.
 - `supabase/quotes.sql` + `scripts/load-quotes.py`: the public archive search (its table, and loading the quotes).
+  Loading is three steps (open, load, lock), written at the top of `scripts/load-quotes.py`.
 - `scripts/check.sh`: every check, run before each push and again on GitHub.
 - `scripts/restore-test.py`: confirms the live database matches the load file.
 

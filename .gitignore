@@ -53,3 +53,6 @@ coverage/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# One-time key and paste files for loading quotes (scripts/load-quotes.py --setup)
+.load-*

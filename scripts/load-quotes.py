@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Load each expert's quotes from the library into Supabase for the public archive search.
 
-  BROMETER_LOAD_KEY=<key> python3 scripts/load-quotes.py           load everything (replaces nothing: the table must be empty)
-  python3 scripts/load-quotes.py --dry-run                         just count what would be loaded
+The site's public key can only read, so loading takes three steps:
 
-The site's public key can only read. Loading works only while a temporary "load" rule is switched on in Supabase
-(a one-off rule that accepts rows carrying the load key); once it is removed again, this script is refused.
+  1. python3 scripts/load-quotes.py --setup     makes a one-time load key (saved in .load-key, never committed) and
+                                                writes two files next to it: .load-1-open.sql and .load-2-lock.sql
+  2. Paste .load-1-open.sql into Supabase > SQL Editor and run it. It (re)creates the empty quotes table from
+     supabase/quotes.sql and adds a temporary rule that accepts new rows carrying the load key.
+     Then: python3 scripts/load-quotes.py       (or --dry-run to just count)
+  3. Paste .load-2-lock.sql and run it. That removes the temporary rule; this script is refused from then on.
+
 Reads ../coach-corpus (or BROMETER_CORPUS). Only short excerpts and their sources are sent, never transcripts.
 """
 import json, os, re, sys, urllib.error, urllib.request
@@ -37,6 +41,29 @@ def rows_from(moves, people, links):
     return out
 
 
+def setup_sql(key):
+    """The two pastes around a load: open (table + temporary key-checked insert rule) and lock (remove the rule)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{30,}", key):
+        raise ValueError("load key must be a long random token")
+    open_sql = (ROOT / "supabase" / "quotes.sql").read_text() + f"""
+-- TEMPORARY, for one load only. Removed again by the lock paste.
+create policy "temp load" on quotes for insert
+  with check ((current_setting('request.headers', true)::json ->> 'x-load-key') = '{key}');
+"""
+    return open_sql, 'drop policy if exists "temp load" on quotes;\n'
+
+
+def setup():
+    import secrets
+    key = secrets.token_urlsafe(32)
+    open_sql, lock_sql = setup_sql(key)
+    for name, text in ((".load-key", key), (".load-1-open.sql", open_sql), (".load-2-lock.sql", lock_sql)):
+        f = ROOT / name
+        f.write_text(text)
+        f.chmod(0o600)
+    print("Wrote .load-key, .load-1-open.sql and .load-2-lock.sql (none of them are committed).")
+
+
 def main():
     corpus = Path(os.environ.get("BROMETER_CORPUS") or ROOT.parent / "coach-corpus").resolve()
     if not (corpus / "merged" / "moves_merged.jsonl").exists():
@@ -52,7 +79,10 @@ def main():
     print(f"{len(rows)} quotes:", ", ".join(f"{k} {v}" for k, v in sorted(per.items())))
     if "--dry-run" in sys.argv:
         return
-    key = os.environ.get("BROMETER_LOAD_KEY") or sys.exit("Set BROMETER_LOAD_KEY (the temporary load key).")
+    kf = ROOT / ".load-key"
+    key = os.environ.get("BROMETER_LOAD_KEY") or (kf.read_text().strip() if kf.exists() else "")
+    if not key:
+        sys.exit("No load key. Run with --setup first (see the top of this file).")
     page = (ROOT / "site" / "index.html").read_text()
     url = re.search(r'SUPABASE_URL = "([^"]+)"', page).group(1)
     pub = re.search(r'SUPABASE_KEY = "([^"]+)"', page).group(1)
@@ -69,4 +99,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    setup() if "--setup" in sys.argv else main()

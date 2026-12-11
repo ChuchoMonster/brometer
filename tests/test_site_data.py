@@ -123,6 +123,15 @@ class Quotes(unittest.TestCase):
         [r] = self.rows({**self.move, "credited_to": "quoting Seneca"})
         self.assertEqual(r["quoting"], "quoting Seneca")
 
+    def test_loading_opens_with_a_key_and_locks_again(self):
+        key = "k" * 43
+        open_sql, lock_sql = self.lq.setup_sql(key)
+        self.assertIn('create policy "temp load" on quotes for insert', open_sql)
+        self.assertIn(f"'x-load-key') = '{key}'", open_sql)
+        self.assertIn('drop policy if exists "temp load" on quotes;', lock_sql)
+        with self.assertRaises(ValueError):       # nothing that could break out of the quoted key
+            self.lq.setup_sql("x'; drop table quotes; --")
+
     def test_the_public_can_read_quotes_but_never_write(self):
         sql = (ROOT / "supabase" / "quotes.sql").read_text()
         self.assertIn("alter table quotes enable row level security", sql)
