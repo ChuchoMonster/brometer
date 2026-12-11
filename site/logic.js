@@ -25,7 +25,18 @@
     return picked;
   }
 
-  const api = { CAT_ORDER, sortTopics, pickHero };
+  /* The words under each meter. "Majority" is only claimed when more than half of everyone who weighed in is on that
+     side; with people on the fence, the bigger side can be short of half, and then it only "leans". */
+  function verdict(t) {
+    const { lean_yes: y, lean_no: n, weighed_in: w } = t;
+    if (w && y === w) return ["Unanimous yes", "yes"];
+    if (w && n === w) return ["Unanimous no", "no"];
+    if (y === n) return ["Split decision", "tie"];
+    if (y > n) return [y * 2 > w ? "Majority says yes" : "Leans yes", "yes"];
+    return [n * 2 > w ? "Majority says no" : "Leans no", "no"];
+  }
+
+  const api = { CAT_ORDER, sortTopics, pickHero, verdict };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else Object.assign(root, api);
 })(typeof globalThis !== "undefined" ? globalThis : this);
