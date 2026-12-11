@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#0D1638"/>
+  <!-- the Brometer gauge: mint for yes, coral for no -->
+  <path d="M96 330 A160 160 0 0 1 336 191.4" fill="none" stroke="#2EE6A8" stroke-width="64"/>
+  <path d="M336 191.4 A160 160 0 0 1 416 330" fill="none" stroke="#FF5D4D" stroke-width="64"/>
+  <circle cx="256" cy="330" r="34" fill="#FFC531"/>
+</svg>

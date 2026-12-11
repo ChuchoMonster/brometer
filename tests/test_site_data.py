@@ -172,6 +172,15 @@ class Site(unittest.TestCase):
         served = {f.suffix for f in (ROOT / "site").rglob("*") if f.is_file() and f.name != ".DS_Store"}
         self.assertLessEqual(served, {".html", ".jpg", ".png", ".svg", ".css", ".js", ".ico", ".webp"})
 
+    def test_page_says_what_it_is_and_has_an_icon(self):
+        # link previews and listings read these straight from the page
+        m = re.search(r'<meta name="description" content="([^"]+)">', PAGE)
+        self.assertTrue(m and 60 <= len(m.group(1)) <= 200, "description missing or the wrong length")
+        self.assertRegex(PAGE, r"<title>[^<]{5,}</title>")
+        for href in re.findall(r'<link rel="(?:icon|apple-touch-icon)" href="([^"]+)"', PAGE):
+            self.assertTrue((ROOT / "site" / href).exists(), f"icon file missing: {href}")
+        self.assertGreaterEqual(len(re.findall(r'<link rel="icon"', PAGE)), 1)
+
     def test_page_carries_only_the_public_key(self):
         self.assertRegex(PAGE, r'SUPABASE_KEY = "sb_publishable_')
         for bad in ("sb_secret_", "service_role", "eyJhbGciOi"):
