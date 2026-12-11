@@ -292,6 +292,7 @@
 <body>
 <div id="app"><div class="wrap"><p class="status">Loading the verdicts…</p></div></div>
 
+<script src="logic.js?v=1"></script>
 <script>
 const SUPABASE_URL = "https://fjcxxioiqjydjaxhksec.supabase.co";
 const SUPABASE_KEY = "sb_publishable_RGysBvK_gBXhID4AsfcZcg_ek-waKJQ"; // publishable: read-only by design, meant to be in the page. gitleaks:allow
@@ -313,7 +314,7 @@ async function get(path) {
 async function load() {
   const [topics, stances, people] = await Promise.all([
     get("topic_scores?select=*&order=sort"), get("stances?select=*"), get("people?select=*")]);
-  return { topics, stances, people, names: Object.fromEntries(people.map(p => [p.slug, p.name])) };
+  return { topics: sortTopics(topics), stances, people, names: Object.fromEntries(people.map(p => [p.slug, p.name])) };
 }
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -362,9 +363,8 @@ const legend = () => `<div class="legend">
   <span style="--c:var(--split)">On the fence</span><span style="--c:transparent;--b:var(--rope)">Hasn't weighed in</span></div>`;
 
 /* ---------- home ---------- */
-function heroBouts() { // the closest calls with the most voices
-  return DATA.topics.filter(t => t.lean_yes && t.lean_no)
-    .sort((a, b) => (b.weighed_in - Math.abs(b.lean_yes - b.lean_no) * 2) - (a.weighed_in - Math.abs(a.lean_yes - a.lean_no) * 2)).slice(0, 5);
+function heroBouts() { // a spread of results (a split, a clear no, a strong yes...), see logic.js
+  return pickHero(DATA.topics);
 }
 function heroHTML(t) {
   const rows = rowsFor(t.key), [v, cls] = verdict(t);
@@ -521,10 +521,10 @@ function renderExperts() {
 }
 function renderExpert(p) {
   const c = tally(p.slug), first = esc(p.name.split(" ")[0]), total = DATA.topics.length;
-  const called = c.r.map(s => ({ s, t: DATA.topics.find(t => t.key === s.topic) })).filter(x => x.t).sort((a, b) => a.t.sort - b.t.sort);
+  const called = c.r.map(s => ({ s, t: DATA.topics.find(t => t.key === s.topic) })).filter(x => x.t).sort((a, b) => DATA.topics.indexOf(a.t) - DATA.topics.indexOf(b.t));
   const quiet = DATA.topics.filter(t => !c.r.some(s => s.topic === t.key));
   const seg = (n, col, cls = "") => n ? `<i class="${cls}" style="--c:${col};flex:${n}"></i>` : "";
-  const filters = [["all", "All", called.length], ["yes", "Yes", c.yes], ["no", "No", c.no], ["split", "On the fence", c.split]].filter(f => f[2]);
+  const filters = [["All", called.length], ...[...new Set(called.map(x => x.t.category))].map(k => [k, called.filter(x => x.t.category === k).length])];
   app.innerHTML = chrome("experts", `<a class="back" href="#experts">← All experts</a>
     <section class="profile">
       ${face(p.slug)}
@@ -546,10 +546,10 @@ function renderExpert(p) {
     </section>
     <div class="sec-head stand-head">
       <h3>Where ${first} stands</h3>
-      <nav class="cats" aria-label="Filter by answer">${filters.map(([k, label, n], i) => `<button aria-pressed="${i === 0}" data-lean="${k}">${label} <span class="n">${n}</span></button>`).join("")}</nav>
+      <nav class="cats" aria-label="Filter by topic">${filters.map(([k, n], i) => `<button aria-pressed="${i === 0}" data-cat="${esc(k)}">${esc(k)} <span class="n">${n}</span></button>`).join("")}</nav>
     </div>
     <div class="stances">${called.map(({ s, t }) => `
-      <details class="stance" data-lean="${s.lean}" style="--c:${LEAN[s.lean].c}">
+      <details class="stance" data-cat="${esc(t.category)}" style="--c:${LEAN[s.lean].c}">
         <summary>
           <span class="cat">${esc(t.category)}</span>
           <span class="pick ${s.lean}">${LEAN[s.lean].pick}</span>
@@ -565,7 +565,7 @@ function renderExpert(p) {
     <div class="quiet">${quiet.map(t => `<a href="#${t.key}">${esc(t.question)}</a>`).join("")}</div>` : ""}`);
   app.querySelectorAll(".stand-head button").forEach(b => b.onclick = () => {
     app.querySelectorAll(".stand-head button").forEach(x => x.setAttribute("aria-pressed", x === b));
-    app.querySelectorAll(".stance").forEach(d => d.hidden = b.dataset.lean !== "all" && d.dataset.lean !== b.dataset.lean);
+    app.querySelectorAll(".stance").forEach(d => d.hidden = b.dataset.cat !== "All" && d.dataset.cat !== b.dataset.cat);
   });
   scrollTo(0, 0);
   wireAsk(p);

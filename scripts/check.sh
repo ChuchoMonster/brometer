@@ -15,6 +15,7 @@ echo "check: type-check"
 echo "  (none: this project has no type checker)"
 echo "check: tests"
 python3 -m unittest discover -s tests -v
+node --test tests/*.test.js
 # -------------------------------------------------------------------------
 
 echo "check: all passed"
