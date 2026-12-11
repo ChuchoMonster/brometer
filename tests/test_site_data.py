@@ -87,6 +87,51 @@ class LoadFile(unittest.TestCase):
             self.assertIn("for select", p)
 
 
+class Quotes(unittest.TestCase):
+    """The public archive search: scripts/load-quotes.py and supabase/quotes.sql."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("load_quotes", ROOT / "scripts" / "load-quotes.py")
+        self.lq = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.lq)
+        self.move = {"name": "Idea", "excerpt": "Exact words.", "summary": "What it means", "situations": ["feeling stuck"],
+                     "people": ["a-b"], "credited_to": "A B", "speaker_confidence": "high",
+                     "sources": [{"person": "x-y", "title": "Other show", "url": "https://x.example/1", "item": "x1"},
+                                 {"person": "a-b", "title": "Episode 1", "url": "https://a.example/feed.mp3", "item": "a1"}]}
+
+    def rows(self, *moves, links=None):
+        return self.lq.rows_from(list(moves), {"a-b"}, links or {})
+
+    def test_a_quote_becomes_one_row_with_its_own_source(self):
+        [r] = self.rows(self.move, links={"a1": "https://a.example/episode-1"})
+        self.assertEqual((r["person"], r["idea"], r["quote"], r["source_title"], r["source_url"]),
+                         ("a-b", "Idea", "Exact words.", "Episode 1", "https://a.example/episode-1"))
+        self.assertEqual(r["about"], "What it means feeling stuck")
+        self.assertIsNone(r["quoting"])
+
+    def test_raw_audio_links_are_dropped_but_the_title_stays(self):
+        [r] = self.rows(self.move)
+        self.assertEqual((r["source_title"], r["source_url"]), ("Episode 1", None))
+
+    def test_shaky_or_second_hand_quotes_are_left_out(self):
+        self.assertEqual(self.rows({**self.move, "speaker_confidence": "low"}), [])
+        self.assertEqual(self.rows({**self.move, "people": ["x-y", "a-b"]}), [])
+        self.assertEqual(self.rows({**self.move, "excerpt": "  "}), [])
+
+    def test_quoting_someone_else_is_kept(self):
+        [r] = self.rows({**self.move, "credited_to": "quoting Seneca"})
+        self.assertEqual(r["quoting"], "quoting Seneca")
+
+    def test_the_public_can_read_quotes_but_never_write(self):
+        sql = (ROOT / "supabase" / "quotes.sql").read_text()
+        self.assertIn("alter table quotes enable row level security", sql)
+        policies = re.findall(r"^create policy .*$", sql, re.M)
+        self.assertEqual(len(policies), 1)
+        self.assertIn("for select", policies[0])
+        self.assertNotIn("security definer", sql.lower())
+
+
 class Site(unittest.TestCase):
     def test_every_person_has_a_face(self):
         for slug, _name in PEOPLE:
