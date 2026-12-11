@@ -19,20 +19,27 @@ ROOT = Path(__file__).resolve().parent.parent
 RAW_AUDIO = re.compile(r"\.mp3|\.m4a|podtrac|megaphone\.fm|redcircle|traffic\.|/stream|pdst\.fm|playlist\.|chrt\.fm|arttrk", re.I)
 
 
-def rows_from(moves, people, links):
-    """One row per quote where the person is the first voice and the speaker check wasn't shaky (same rule as server.py)."""
+def rows_from(moves, people, links, originals):
+    """One row per quote, attributed to whoever actually said it.
+
+    A merged idea can pool several people and episodes, and its excerpt is the wording of just one of them. So the
+    speaker and the source are looked up from the original, un-merged record with that exact wording (originals),
+    never guessed from the merged lists. A quote whose original can't be pinned to one person and one source is left out.
+    """
+    where = {}
+    for o in originals:
+        where.setdefault((o["name"], o["excerpt"]), set()).add((o["person"], o["item"], o["title"], o.get("url")))
     out = []
     for i, m in enumerate(moves):
-        person = m["people"][0]
-        if person not in people or m.get("speaker_confidence") == "low" or not m.get("excerpt", "").strip():
+        found = where.get((m["name"], m.get("excerpt", "")), set())
+        if len(found) != 1 or m.get("speaker_confidence") == "low" or not m.get("excerpt", "").strip():
             continue
-        title = url = None
-        for s in m.get("sources", []):
-            if s["person"] == person:
-                title, url = s["title"], links.get(s.get("item")) or s.get("url")
-                if url and (RAW_AUDIO.search(url) or re.search(r"/podcast/?$", url)):
-                    url = None      # raw audio file or show homepage: show the title without a link
-                break
+        (person, item, title, url), = found
+        if person not in people:
+            continue
+        url = links.get(item) or url
+        if url and (RAW_AUDIO.search(url) or re.search(r"/podcast/?$", url)):
+            url = None      # raw audio file or show homepage: show the title without a link
         quoting = (m.get("credited_to") or "").strip()
         out.append({"id": i, "person": person, "idea": m["name"], "quote": m["excerpt"],
                     "about": " ".join([m.get("summary") or ""] + list(m.get("situations") or [])),
@@ -72,7 +79,9 @@ def main():
     people = {p["slug"] for p in json.loads((corpus / "people.json").read_text())}
     lf = corpus / "lists" / "_work" / "episode_links.json"
     links = {k: v for k, v in json.loads(lf.read_text()).items() if v} if lf.exists() else {}
-    rows = rows_from(moves, people, links)
+    originals = json.loads((corpus / "merged" / "all_moves.json").read_text())
+    rows = rows_from(moves, people, links, originals)
+    print(f"{len(moves) - len(rows)} of {len(moves)} left out (shaky speaker, or the exact speaker and source couldn't be pinned down)")
     per = {}
     for r in rows:
         per[r["person"]] = per.get(r["person"], 0) + 1

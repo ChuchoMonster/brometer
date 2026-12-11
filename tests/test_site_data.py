@@ -95,29 +95,44 @@ class Quotes(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("load_quotes", ROOT / "scripts" / "load-quotes.py")
         self.lq = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(self.lq)
+        # a merged idea pooling two people; the wording is a-b's, from Episode 2 (not the first source listed)
         self.move = {"name": "Idea", "excerpt": "Exact words.", "summary": "What it means", "situations": ["feeling stuck"],
-                     "people": ["a-b"], "credited_to": "A B", "speaker_confidence": "high",
+                     "people": ["a-b", "x-y"], "credited_to": "A B", "speaker_confidence": "high",
                      "sources": [{"person": "x-y", "title": "Other show", "url": "https://x.example/1", "item": "x1"},
-                                 {"person": "a-b", "title": "Episode 1", "url": "https://a.example/feed.mp3", "item": "a1"}]}
+                                 {"person": "a-b", "title": "Episode 1", "url": "https://a.example/1", "item": "a1"},
+                                 {"person": "a-b", "title": "Episode 2", "url": "https://a.example/feed.mp3", "item": "a2"}]}
+        self.original = {"name": "Idea", "excerpt": "Exact words.", "person": "a-b", "item": "a2", "title": "Episode 2",
+                         "url": "https://a.example/feed.mp3"}
 
-    def rows(self, *moves, links=None):
-        return self.lq.rows_from(list(moves), {"a-b"}, links or {})
+    def rows(self, *moves, links=None, originals=None, people=("a-b", "x-y")):
+        return self.lq.rows_from(list(moves), set(people), links or {}, [self.original] if originals is None else originals)
 
-    def test_a_quote_becomes_one_row_with_its_own_source(self):
-        [r] = self.rows(self.move, links={"a1": "https://a.example/episode-1"})
+    def test_a_quote_is_pinned_to_the_person_and_episode_that_actually_said_it(self):
+        [r] = self.rows(self.move, links={"a2": "https://a.example/episode-2"})
         self.assertEqual((r["person"], r["idea"], r["quote"], r["source_title"], r["source_url"]),
-                         ("a-b", "Idea", "Exact words.", "Episode 1", "https://a.example/episode-1"))
+                         ("a-b", "Idea", "Exact words.", "Episode 2", "https://a.example/episode-2"))
         self.assertEqual(r["about"], "What it means feeling stuck")
         self.assertIsNone(r["quoting"])
 
+    def test_the_speaker_comes_from_the_original_not_the_merged_list(self):
+        theirs = {**self.original, "person": "x-y", "item": "x1", "title": "Other show", "url": "https://x.example/1"}
+        [r] = self.rows(self.move, originals=[theirs])     # "a-b" is listed first, but the words are x-y's
+        self.assertEqual((r["person"], r["source_title"]), ("x-y", "Other show"))
+
+    def test_a_quote_that_cant_be_pinned_down_is_left_out(self):
+        twin = {**self.original, "person": "x-y", "item": "x1"}
+        self.assertEqual(self.rows(self.move, originals=[self.original, twin]), [])   # same wording from two people
+        self.assertEqual(self.rows(self.move, originals=[]), [])                       # no original found
+        self.assertEqual(self.rows(self.move, people=("x-y",)), [])                    # speaker isn't on the site
+
     def test_raw_audio_links_are_dropped_but_the_title_stays(self):
         [r] = self.rows(self.move)
-        self.assertEqual((r["source_title"], r["source_url"]), ("Episode 1", None))
+        self.assertEqual((r["source_title"], r["source_url"]), ("Episode 2", None))
 
-    def test_shaky_or_second_hand_quotes_are_left_out(self):
+    def test_shaky_or_empty_quotes_are_left_out(self):
         self.assertEqual(self.rows({**self.move, "speaker_confidence": "low"}), [])
-        self.assertEqual(self.rows({**self.move, "people": ["x-y", "a-b"]}), [])
-        self.assertEqual(self.rows({**self.move, "excerpt": "  "}), [])
+        blank = {**self.move, "excerpt": "  "}
+        self.assertEqual(self.rows(blank, originals=[{**self.original, "excerpt": "  "}]), [])
 
     def test_quoting_someone_else_is_kept(self):
         [r] = self.rows({**self.move, "credited_to": "quoting Seneca"})
