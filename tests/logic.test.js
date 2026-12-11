@@ -1,7 +1,7 @@
 // Run with: node --test tests/*.test.js
 const test = require("node:test");
 const assert = require("node:assert");
-const { sortTopics, pickHero, CAT_ORDER } = require("../site/logic.js");
+const { sortTopics, pickHero, verdict, CAT_ORDER } = require("../site/logic.js");
 
 const T = (key, category, sort, yes, no, split = 0) => ({ key, category, sort, lean_yes: yes, lean_no: no, split, weighed_in: yes + no + split });
 
@@ -40,4 +40,19 @@ test("the header copes with very few questions, or none", () => {
   assert.deepStrictEqual(pickHero([]), []);
   assert.strictEqual(pickHero([T("a", "Health", 0, 2, 2), T("b", "Health", 1, 3, 0)]).length, 2);
   assert.deepStrictEqual(pickHero([T("empty", "Health", 0, 0, 0)]), []);
+});
+
+test("'majority' is only claimed when more than half of those who weighed in are on that side", () => {
+  assert.deepStrictEqual(verdict(T("drinking", "Health", 0, 4, 3, 1)), ["Leans yes", "yes"]);       // 4 of 8 is not a majority
+  assert.deepStrictEqual(verdict(T("a", "Health", 0, 5, 3, 1)), ["Majority says yes", "yes"]);
+  assert.deepStrictEqual(verdict(T("b", "Health", 0, 2, 3, 2)), ["Leans no", "no"]);
+  assert.deepStrictEqual(verdict(T("c", "Health", 0, 2, 6)), ["Majority says no", "no"]);
+});
+
+test("unanimous and split verdicts", () => {
+  assert.deepStrictEqual(verdict(T("a", "Health", 0, 5, 0)), ["Unanimous yes", "yes"]);
+  assert.deepStrictEqual(verdict(T("b", "Health", 0, 0, 9)), ["Unanimous no", "no"]);
+  assert.deepStrictEqual(verdict(T("c", "Health", 0, 5, 5)), ["Split decision", "tie"]);
+  assert.deepStrictEqual(verdict(T("d", "Health", 0, 4, 0, 1)), ["Majority says yes", "yes"]);       // one on the fence: not unanimous
+  assert.deepStrictEqual(verdict(T("e", "Health", 0, 0, 0)), ["Split decision", "tie"]);             // nobody yet
 });

@@ -23,19 +23,17 @@ create index quotes_person on quotes (person);
 create view quote_counts with (security_invoker = true) as
 select person, count(*) as quotes from quotes group by person;
 
--- Up to three quotes from one person, best match first. Quotes that match every word come before quotes that match some.
+-- Up to three quotes from one person, best match first. A quote must contain EVERY meaningful word of the search
+-- (after dropping words like "how", "do", "the"): loose matches on a single common word were worse than no result.
+-- plainto_tsquery reads the search as plain words, so punctuation and operators in it do nothing.
 create function search_quotes(p_person text, p_query text)
 returns table (idea text, quote text, quoting text, source_title text, source_url text)
 language sql stable security invoker set search_path = public as $$
-  -- plainto_tsquery reads the search as plain words (no operators), so it only ever joins words with '&';
-  -- swapping those for '|' is then a safe way to say "any of these words".
-  with q as (select plainto_tsquery('english', left(p_query, 400)) as every_word),
-       o as (select case when every_word::text = '' then every_word
-                         else replace(every_word::text, '&', '|')::tsquery end as any_word from q)
+  with q as (select plainto_tsquery('english', left(p_query, 400)) as words)
   select quotes.idea, quotes.quote, quotes.quoting, quotes.source_title, quotes.source_url
-  from quotes, q, o
-  where quotes.person = p_person and o.any_word::text <> '' and quotes.search @@ o.any_word
-  order by (quotes.search @@ q.every_word) desc, ts_rank(quotes.search, o.any_word) desc, quotes.id
+  from quotes, q
+  where quotes.person = p_person and q.words::text <> '' and quotes.search @@ q.words
+  order by ts_rank(quotes.search, q.words) desc, quotes.id
   limit 3;
 $$;
 

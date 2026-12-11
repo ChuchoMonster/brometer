@@ -74,6 +74,8 @@
   .v-yes { color: var(--yes); } .v-no { color: var(--no); } .v-tie { color: var(--belt); }
 
   /* hero: one featured question */
+  .lede { margin: 22px 0 0; max-width: 46em; font: 400 19px/1.45 var(--ui); color: var(--muted); }
+  .lede b { color: #fff; font-weight: 600; }
   .hero { position: relative; margin-top: 14px; border-radius: 14px; overflow: hidden; isolation: isolate;
           background:
             radial-gradient(55% 90% at 0% 100%, rgba(46,230,168,.30), transparent 70%),
@@ -302,7 +304,7 @@
 <body>
 <div id="app"><div class="wrap"><p class="status">Loading the verdicts…</p></div></div>
 
-<script src="logic.js?v=1"></script>
+<script src="logic.js?v=2"></script>
 <script>
 const SUPABASE_URL = "https://fjcxxioiqjydjaxhksec.supabase.co";
 const SUPABASE_KEY = "sb_publishable_RGysBvK_gBXhID4AsfcZcg_ek-waKJQ"; // publishable: read-only by design, meant to be in the page. gitleaks:allow
@@ -333,13 +335,6 @@ const rowsFor = key => DATA.stances.filter(s => s.topic === key);
 const pick = (rows, lean) => rows.filter(s => s.lean === lean).sort((a, b) => (b.strength === "strong") - (a.strength === "strong"))[0];
 const pctYes = t => Math.round(100 * t.lean_yes / Math.max(1, t.weighed_in));
 
-function verdict(t) {
-  const { lean_yes: y, lean_no: n, weighed_in: w } = t;
-  if (y === w) return ["Unanimous yes", "yes"];
-  if (n === w) return ["Unanimous no", "no"];
-  if (y === n) return ["Split decision", "tie"];
-  return y > n ? ["Majority says yes", "yes"] : ["Majority says no", "no"];
-}
 function gauge(t) {
   const w = Math.max(1, t.weighed_in), p = pctYes(t);
   return `<div class="gauge" style="--y:${100 * t.lean_yes / w};--s:${100 * t.split / w}" role="img" aria-label="${p} percent say yes">
@@ -411,6 +406,7 @@ function renderHome() {
   const cats = ["All", ...new Set(DATA.topics.map(t => t.category))];
   const bouts = heroBouts();
   app.innerHTML = chrome("questions", `
+      <p class="lede">Where <b>${DATA.people.length} big self-improvement voices</b> land on <b>${DATA.topics.length} questions</b> guys actually ask. Every call is backed by a word-for-word quote.</p>
       <section class="hero" aria-label="Featured question">
         <div id="hero-stage"></div>
         <div class="hero-dots">${bouts.map((b, i) => `<button aria-label="Show: ${esc(b.question)}" data-i="${i}"></button>`).join("")}</div>
@@ -605,7 +601,7 @@ async function searchArchive(p, q) {   // -> { intro, cards }
   const first = p.name.split(" ")[0];
   const cards = (await r.json()).map(x => ({ idea: x.idea, quote: x.quote, quoting: x.quoting,
     source: x.source_title ? { title: x.source_title, url: x.source_url } : null }));
-  return { cards, intro: cards.length ? `From ${first}'s archive:` : `We couldn't find ${first} on that. Try a single word, like “money” or “sleep”.` };
+  return { cards, intro: cards.length ? `From ${first}'s archive:` : `We couldn't find ${first} on that. Try one or two words, like “money” or “sleep”.` };
 }
 async function wireAsk(p) {
   if (ASK === null) ASK = await findAsk();
@@ -613,6 +609,7 @@ async function wireAsk(p) {
   if (!ASK || !box) return;
   box.hidden = false;
   const first = p.name.split(" ")[0], n = (ASK.counts || {})[p.slug];
+  if (!ASK.local) box.querySelector("input").placeholder = `One or two words: money, sleep, fear…`;   // the public search matches words, not sentences
   if (n) box.querySelector(".count").textContent = `${n.toLocaleString()} quotes from ${first}'s podcasts and writing`;
   const form = box.querySelector("form"), input = form.q, out = box.querySelector(".ask-out"), btn = form.querySelector("button");
   const tilt = [-1.4, 0.9, -0.6];
