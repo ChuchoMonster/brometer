@@ -14,8 +14,8 @@ works only here, because it reads the private library in `../coach-corpus`.
 
 - `site/`: the site itself (one page plus the face pictures). The only folder that gets served.
 - `server.py`: serves `site/` on the Mac and runs the archive search.
-- `supabase/consensus.sql`: rebuilds the whole database. `supabase/add-<person>.sql` adds one person.
-- `supabase/mksql.py`: writes those files from the positions recorded in the library.
+- `supabase/consensus.sql`: rebuilds the whole database.
+- `supabase/mksql.py`: writes that file from the positions recorded in the library.
 - `docs/data-model.md`: what the database holds.
 - `scripts/check.sh`: every check, run before each push and again on GitHub.
 - `scripts/restore-test.py`: confirms the live database matches the load file.
@@ -27,11 +27,11 @@ In the library (`../coach-corpus`):
 2. Run `stances.py` there. It records where each person leans, and skips pairs already done.
 
 Then here, on a branch:
-3. `<watts venv python> -I supabase/mksql.py <person-id>` rebuilds `consensus.sql` and writes
-   `add-<person-id>.sql`.
+3. `<watts venv python> -I supabase/mksql.py` rebuilds `consensus.sql`, the one file that holds everything.
 4. Add `site/faces/<person-id>.jpg` for a new person.
-5. Paste `add-<person-id>.sql` into Supabase > SQL Editor and run it. It is safe to run twice.
+5. Paste `consensus.sql` into Supabase > SQL Editor and run it. It replaces the whole database with the new
+   version, and is safe to run twice.
 6. `./scripts/check.sh`, then `python3 scripts/restore-test.py` to confirm the database took it.
 
-More material for a person already on the site can change an existing position. The add file only
-adds, so in that case load the full `consensus.sql` instead.
+A question appears on the site only when at least five people have a checked quote on it, so adding a person can
+bring new questions with them.

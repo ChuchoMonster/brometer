@@ -1,7 +1,10 @@
 """Write the Supabase load files from the positions recorded in the coach-corpus library (stances/stances_v2.jsonl there).
 
-  <watts venv python> -I supabase/mksql.py              -> supabase/consensus.sql (full rebuild: drops and recreates the tables)
-  <watts venv python> -I supabase/mksql.py alan-watts   -> also supabase/add-alan-watts.sql (adds just that person; nothing dropped)
+  <watts venv python> -I supabase/mksql.py     -> supabase/consensus.sql
+
+There is one load file and it rebuilds everything (it drops and recreates its own tables, so it is safe to re-run).
+There are no per-person add files: a new person can lift a question over the MIN_VOICES line, which adds a question
+and other people's positions too, and only a full rebuild gets that right.
 
 The library is ../coach-corpus, or wherever BROMETER_CORPUS points. Its stances.py does the reading and scoring.
 
@@ -112,13 +115,3 @@ out += [f"insert into stances ({COLS}) values ({stance_values(d)});" for d in ke
 (ROOT / "supabase/consensus.sql").write_text("\n".join(out) + "\n")
 print(len(people), "people;", len(S.QUESTIONS) - len(DROP), "questions;", len(keep), "stances")
 print("left off (held back, or fewer than", MIN_VOICES, "voices):", ", ".join(f"{k} {voices.get(k, 0)}" for k in sorted(DROP, key=lambda k: -voices.get(k, 0))))
-
-for slug in sys.argv[1:]:
-    name = dict(people)[slug]
-    mine = [d for d in keep if d["person"] == slug]
-    add = [f"-- Adds {name} to the live Brometer data: paste into Supabase > SQL Editor > New query, then Run.",
-           "-- Nothing is dropped or changed for anyone else. Safe to run twice.",
-           f"insert into people values ({q(slug)}, {q(name)}) on conflict (slug) do nothing;"]
-    add += [f"insert into stances ({COLS}) values ({stance_values(d)}) on conflict (topic, person) do nothing;" for d in mine]
-    (ROOT / f"supabase/add-{slug}.sql").write_text("\n".join(add) + "\n")
-    print(f"add-{slug}.sql: {len(mine)} stances")
