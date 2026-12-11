@@ -87,6 +87,82 @@ class LoadFile(unittest.TestCase):
             self.assertIn("for select", p)
 
 
+class Quotes(unittest.TestCase):
+    """The public archive search: scripts/load-quotes.py and supabase/quotes.sql."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("load_quotes", ROOT / "scripts" / "load-quotes.py")
+        self.lq = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.lq)
+        # a merged idea pooling two people; the wording is a-b's, from Episode 2 (not the first source listed)
+        self.move = {"name": "Idea", "excerpt": "Exact words.", "summary": "What it means", "situations": ["feeling stuck"],
+                     "people": ["a-b", "x-y"], "credited_to": "A B", "speaker_confidence": "high",
+                     "sources": [{"person": "x-y", "title": "Other show", "url": "https://x.example/1", "item": "x1"},
+                                 {"person": "a-b", "title": "Episode 1", "url": "https://a.example/1", "item": "a1"},
+                                 {"person": "a-b", "title": "Episode 2", "url": "https://a.example/feed.mp3", "item": "a2"}]}
+        self.original = {"name": "Idea", "excerpt": "Exact words.", "person": "a-b", "item": "a2", "title": "Episode 2",
+                         "url": "https://a.example/feed.mp3"}
+
+    def rows(self, *moves, links=None, originals=None, people=("a-b", "x-y")):
+        names = {"a-b": "A B", "x-y": "X Y"}
+        return self.lq.rows_from(list(moves), {k: names[k] for k in people}, links or {},
+                                 [self.original] if originals is None else originals)
+
+    def test_a_quote_is_pinned_to_the_person_and_episode_that_actually_said_it(self):
+        [r] = self.rows(self.move, links={"a2": "https://a.example/episode-2"})
+        self.assertEqual((r["person"], r["idea"], r["quote"], r["source_title"], r["source_url"]),
+                         ("a-b", "Idea", "Exact words.", "Episode 2", "https://a.example/episode-2"))
+        self.assertEqual(r["about"], "What it means feeling stuck")
+        self.assertIsNone(r["quoting"])
+
+    def test_the_speaker_comes_from_the_original_not_the_merged_list(self):
+        theirs = {**self.original, "person": "x-y", "item": "x1", "title": "Other show", "url": "https://x.example/1"}
+        [r] = self.rows({**self.move, "credited_to": "X Y"}, originals=[theirs])     # "a-b" is listed first, but the words are x-y's
+        self.assertEqual((r["person"], r["source_title"]), ("x-y", "Other show"))
+
+    def test_a_quote_that_cant_be_pinned_down_is_left_out(self):
+        twin = {**self.original, "person": "x-y", "item": "x1"}
+        self.assertEqual(self.rows(self.move, originals=[self.original, twin]), [])   # same wording from two people
+        self.assertEqual(self.rows(self.move, originals=[]), [])                       # no original found
+        self.assertEqual(self.rows(self.move, people=("x-y",)), [])                    # speaker isn't on the site
+
+    def test_raw_audio_links_are_dropped_but_the_title_stays(self):
+        [r] = self.rows(self.move)
+        self.assertEqual((r["source_title"], r["source_url"]), ("Episode 2", None))
+
+    def test_shaky_or_empty_quotes_are_left_out(self):
+        self.assertEqual(self.rows({**self.move, "speaker_confidence": "low"}), [])
+        blank = {**self.move, "excerpt": "  "}
+        self.assertEqual(self.rows(blank, originals=[{**self.original, "excerpt": "  "}]), [])
+
+    def test_a_guest_or_cohost_talking_is_left_out(self):
+        for credit in ("Julie Piatt", "A B's wife, relayed by A B", "A B (relaying his dad)", ""):
+            self.assertEqual(self.rows({**self.move, "credited_to": credit}), [], credit)
+        self.assertEqual(len(self.rows({**self.move, "credited_to": "a b"})), 1)
+
+    def test_quoting_someone_else_is_kept(self):
+        [r] = self.rows({**self.move, "credited_to": "quoting Seneca"})
+        self.assertEqual(r["quoting"], "quoting Seneca")
+
+    def test_loading_opens_with_a_key_and_locks_again(self):
+        key = "k" * 43
+        open_sql, lock_sql = self.lq.setup_sql(key)
+        self.assertIn('create policy "temp load" on quotes for insert', open_sql)
+        self.assertIn(f"'x-load-key') = '{key}'", open_sql)
+        self.assertIn('drop policy if exists "temp load" on quotes;', lock_sql)
+        with self.assertRaises(ValueError):       # nothing that could break out of the quoted key
+            self.lq.setup_sql("x'; drop table quotes; --")
+
+    def test_the_public_can_read_quotes_but_never_write(self):
+        sql = (ROOT / "supabase" / "quotes.sql").read_text()
+        self.assertIn("alter table quotes enable row level security", sql)
+        policies = re.findall(r"^create policy .*$", sql, re.M)
+        self.assertEqual(len(policies), 1)
+        self.assertIn("for select", policies[0])
+        self.assertNotIn("security definer", sql.lower())
+
+
 class Site(unittest.TestCase):
     def test_every_person_has_a_face(self):
         for slug, _name in PEOPLE:

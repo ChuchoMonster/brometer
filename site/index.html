@@ -571,10 +571,34 @@ function renderExpert(p) {
   wireAsk(p);
 }
 
-/* laptop-only demo: the ask box appears only when the local Brometer server is running */
+/* The archive search. On John's Mac the local Brometer server answers (/ask: meaning search plus a one-line summary).
+   Everywhere else it searches the quotes table in Supabase by keyword. If neither is there, the box stays hidden. */
 let ASK = null;
+async function findAsk() {
+  const local = await fetch("/ask").then(r => r.ok && r.headers.get("content-type").includes("json") ? r.json() : false).catch(() => false);
+  if (local) return { local: true, counts: local.counts || {} };
+  let rows;
+  try { rows = await get("quote_counts?select=*"); }
+  catch (e) { console.warn("Archive search unavailable:", e.message); return null; }   // not cached: the next expert page tries again
+  return rows.length ? { local: false, counts: Object.fromEntries(rows.map(r => [r.person, r.quotes])) } : false;
+}
+async function searchArchive(p, q) {   // -> { intro, cards }
+  if (ASK.local) {
+    const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ person: p.slug, question: q }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    return d;
+  }
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/search_quotes`, { method: "POST",
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ p_person: p.slug, p_query: q }) });
+  if (!r.ok) throw new Error("Couldn't search just now. Try again in a moment.");   // an error is never "nothing found"
+  const first = p.name.split(" ")[0];
+  const cards = (await r.json()).map(x => ({ idea: x.idea, quote: x.quote, quoting: x.quoting,
+    source: x.source_title ? { title: x.source_title, url: x.source_url } : null }));
+  return { cards, intro: cards.length ? `From ${first}'s archive:` : `We couldn't find ${first} on that. Try a single word, like “money” or “sleep”.` };
+}
 async function wireAsk(p) {
-  if (ASK === null) ASK = await fetch("/ask").then(r => r.ok && r.headers.get("content-type").includes("json") ? r.json() : false).catch(() => false);
+  if (ASK === null) ASK = await findAsk();
   const box = document.getElementById("ask");
   if (!ASK || !box) return;
   box.hidden = false;
@@ -587,9 +611,7 @@ async function wireAsk(p) {
     input.value = q; btn.disabled = true;
     out.innerHTML = `<p class="ask-wait">Searching ${n ? n.toLocaleString() + " quotes" : "the archive"}…</p>`;
     try {
-      const r = await fetch("/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ person: p.slug, question: q }) });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
+      const d = await searchArchive(p, q);
       if (location.hash !== "#expert/" + p.slug) return;
       out.innerHTML = `<p class="found">${esc(d.intro)}</p>
         ${d.cards.length ? `<div class="pulled">${d.cards.map((x, i) => `
