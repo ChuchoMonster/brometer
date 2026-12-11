@@ -27,7 +27,9 @@ select person, count(*) as quotes from quotes group by person;
 create function search_quotes(p_person text, p_query text)
 returns table (idea text, quote text, quoting text, source_title text, source_url text)
 language sql stable security invoker set search_path = public as $$
-  with q as (select websearch_to_tsquery('english', left(p_query, 400)) as every_word),
+  -- plainto_tsquery reads the search as plain words (no operators), so it only ever joins words with '&';
+  -- swapping those for '|' is then a safe way to say "any of these words".
+  with q as (select plainto_tsquery('english', left(p_query, 400)) as every_word),
        o as (select case when every_word::text = '' then every_word
                          else replace(every_word::text, '&', '|')::tsquery end as any_word from q)
   select quotes.idea, quotes.quote, quotes.quoting, quotes.source_title, quotes.source_url

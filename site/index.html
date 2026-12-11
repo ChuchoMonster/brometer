@@ -577,7 +577,9 @@ let ASK = null;
 async function findAsk() {
   const local = await fetch("/ask").then(r => r.ok && r.headers.get("content-type").includes("json") ? r.json() : false).catch(() => false);
   if (local) return { local: true, counts: local.counts || {} };
-  const rows = await get("quote_counts?select=*").catch(() => []);
+  let rows;
+  try { rows = await get("quote_counts?select=*"); }
+  catch (e) { console.warn("Archive search unavailable:", e.message); return null; }   // not cached: the next expert page tries again
   return rows.length ? { local: false, counts: Object.fromEntries(rows.map(r => [r.person, r.quotes])) } : false;
 }
 async function searchArchive(p, q) {   // -> { intro, cards }
