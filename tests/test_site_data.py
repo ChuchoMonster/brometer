@@ -65,6 +65,16 @@ class LoadFile(unittest.TestCase):
             for field in s[4:7]:            # headline, summary, quote
                 self.assertTrue(field and field != "null", s[:2])
 
+    def test_every_question_has_enough_voices(self):
+        # A "consensus" of one or two people isn't one. Four is the floor (two launch questions have four; new ones need five).
+        for t in TOPICS:
+            n = sum(s[0] == t[0] for s in STANCES)
+            self.assertGreaterEqual(n, 4, f"{t[0]} has only {n} positions")
+
+    def test_every_question_has_a_category(self):
+        for t in TOPICS:
+            self.assertIn(t[2], {"Health", "Fitness & Diet", "Dating & Relationships", "Money & Career", "Mind & Habits"}, t[0])
+
     def test_no_duplicate_people(self):
         slugs = [p[0] for p in PEOPLE]
         self.assertEqual(len(slugs), len(set(slugs)))
